@@ -77,6 +77,7 @@ h2{font-size:16px;margin:18px 0 10px}
    <label>التصنيف</label><input id="f-cat" list="catlist" placeholder="مثال: شغل، دراسة، أفكار">
    <datalist id="catlist"></datalist>
    <button class="btn" id="save">حفظ</button>
+   <button class="btn" id="cancel" style="display:none;background:var(--bg2);border:1px solid var(--bd);color:var(--text)">إلغاء</button>
   </div>
  </section>
 
@@ -123,7 +124,7 @@ const K='hafzatak.v1';
 let S;try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
 S=S||{items:[],theme:'aurora',custom:null};
 const save=()=>localStorage.setItem(K,JSON.stringify(S));
-let cat='الكل',type='note';
+let cat='الكل',type='note',editId=null;
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),1800)}
 function applyTheme(){
  let t=S.theme==='custom'&&S.custom?S.custom:THEMES.find(x=>x.id===S.theme)||THEMES[0];
@@ -151,23 +152,30 @@ function render(){
  const q=$('#q').value.trim().toLowerCase();
  const L=S.items.filter(i=>(cat==='الكل'||i.cat===cat)&&(!q||(i.title+' '+i.body+' '+i.cat).toLowerCase().includes(q)));
  $('#sub').textContent=S.items.length+' عنصر محفوظ';
- $('#list').innerHTML=L.length?L.map(i=>`<div class="card item"><div class="ic">${ICON[i.type]||'📝'}</div><div style="flex:1;min-width:0"><h3>${esc(i.title||'بدون عنوان')}</h3>${i.type==='link'&&isUrl(i.body)?`<a href="${esc(i.body.trim())}" target="_blank" rel="noopener">${esc(i.body)}</a>`:`<p>${esc(i.body)}</p>`}<div class="meta"><span>${new Date(i.t).toLocaleDateString('ar-EG')}</span>${i.cat?`<span>• ${esc(i.cat)}</span>`:''}<span style="flex:1"></span><button data-cp="${i.id}">نسخ</button><button data-del="${i.id}">حذف</button></div></div></div>`).join(''):`<div class="empty">${S.items.length?'مفيش نتايج':'لسه مفيش حاجة محفوظة.<br>اضغط + وابدأ'}</div>`;
+ $('#list').innerHTML=L.length?L.map(i=>`<div class="card item" data-open="${i.id}" style="cursor:pointer"><div class="ic">${ICON[i.type]||'📝'}</div><div style="flex:1;min-width:0"><h3>${esc(i.title||'بدون عنوان')}</h3>${i.type==='link'&&isUrl(i.body)?`<a href="${esc(i.body.trim())}" target="_blank" rel="noopener">${esc(i.body)}</a>`:`<p>${esc(i.body)}</p>`}<div class="meta"><span>${new Date(i.t).toLocaleDateString('ar-EG')}</span>${i.cat?`<span>• ${esc(i.cat)}</span>`:''}<span style="flex:1"></span><button data-cp="${i.id}">نسخ</button><button data-del="${i.id}">حذف</button></div></div></div>`).join(''):`<div class="empty">${S.items.length?'مفيش نتايج':'لسه مفيش حاجة محفوظة.<br>اضغط + وابدأ'}</div>`;
  $$('[data-del]').forEach(b=>b.onclick=()=>{if(b.dataset.s){S.items=S.items.filter(i=>i.id!=b.dataset.del);save();render();return}b.dataset.s=1;b.textContent='تأكيد الحذف؟';setTimeout(()=>{b.dataset.s='';b.textContent='حذف'},2500)});
  $$('[data-cp]').forEach(b=>b.onclick=async()=>{const i=S.items.find(x=>x.id==b.dataset.cp);try{await navigator.clipboard.writeText(i.body);toast('تم النسخ')}catch(e){toast('النسخ مش متاح هنا')}});
 }
+$('#list').onclick=e=>{if(e.target.closest('button,a'))return;const c=e.target.closest('[data-open]');if(c)openEdit(+c.dataset.open)};
+function setType(t){type=t;$$('#types .chip').forEach(x=>x.classList.toggle('on',x.dataset.t===t))}
+function resetForm(){editId=null;$('#f-title').value=$('#f-body').value=$('#f-cat').value='';setType('note');$('#save').textContent='حفظ';$('#cancel').style.display='none'}
+function openEdit(id){const i=S.items.find(x=>x.id===id);if(!i)return;editId=id;setType(i.type||'note');$('#f-title').value=i.title||'';$('#f-body').value=i.body||'';$('#f-cat').value=i.cat||'';$('#save').textContent='حفظ التعديلات';$('#cancel').style.display='block';go('add')}
 function go(s){
  $$('.screen').forEach(e=>e.classList.toggle('on',e.id==='s-'+s));
  $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));
  if(s==='theme')renderThemes();
  window.scrollTo(0,0);
 }
-$$('nav button').forEach(b=>b.onclick=()=>go(b.dataset.s));
-$$('#types .chip').forEach(b=>b.onclick=()=>{type=b.dataset.t;$$('#types .chip').forEach(x=>x.classList.toggle('on',x===b));$('#f-body').placeholder=type==='link'?'الصق الرابط هنا':'اكتب أو الصق هنا…'});
+$$('nav button').forEach(b=>b.onclick=()=>{if(editId&&b.dataset.s!=='add'||(editId&&b.dataset.s==='add'&&$('#s-add').classList.contains('on')))resetForm();go(b.dataset.s)});
+$('#cancel').onclick=()=>{resetForm();go('home')};
+$$('#types .chip').forEach(b=>b.onclick=()=>{setType(b.dataset.t);$('#f-body').placeholder=type==='link'?'الصق الرابط هنا':'اكتب أو الصق هنا…'});
 $('#save').onclick=()=>{
  const title=$('#f-title').value.trim(),body=$('#f-body').value.trim();
  if(!title&&!body){toast('اكتب حاجة الأول');return}
- S.items.unshift({id:Date.now(),type,title,body,cat:$('#f-cat').value.trim(),t:Date.now()});
- save();$('#f-title').value=$('#f-body').value='';render();go('home');toast('تم الحفظ ✓');
+ const cv=$('#f-cat').value.trim();
+ if(editId){const it=S.items.find(x=>x.id===editId);if(it){Object.assign(it,{type,title,body,cat:cv,u:Date.now()})}}
+ else S.items.unshift({id:Date.now(),type,title,body,cat:cv,t:Date.now()});
+ const was=editId;save();resetForm();render();go('home');toast(was?'تم حفظ التعديل ✓':'تم الحفظ ✓');
 };
 $('#q').oninput=render;
 $('#applyc').onclick=()=>{
