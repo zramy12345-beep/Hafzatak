@@ -291,7 +291,7 @@ function render(){
  $$('[data-dopen]').forEach(b=>b.onclick=()=>{const i=S.items.find(x=>x.id==b.dataset.dopen);if(i.vault)go('vault');else openEdit(i.id)});
  $$('[data-dsn]').forEach(b=>b.onclick=()=>{const i=S.items.find(x=>x.id==b.dataset.dsn);i.rem=Date.now()+3600000;i.fired=false;save();render()});
  $$('[data-ddone]').forEach(b=>b.onclick=()=>{const i=S.items.find(x=>x.id==b.dataset.ddone);i.rem=null;save();render()});
- $$('[data-g]').forEach(b=>b.onclick=()=>{cat=b.dataset.g;render();go('home')});
+ $$('[data-g]').forEach(b=>b.onclick=()=>goGroup(b.dataset.g));
  $$('[data-vault]').forEach(b=>b.onclick=()=>go('vault'));
  $$('[data-del]').forEach(b=>b.onclick=()=>{if(b.dataset.s){const it=S.items.find(i=>i.id==b.dataset.del);(it&&it.files||[]).forEach(f=>{bdel(f.id);delete thumbCache[f.id]});S.items=S.items.filter(i=>i.id!=b.dataset.del);save();render();return}const h0=b.innerHTML;b.dataset.s=1;b.textContent='تأكيد الحذف؟';setTimeout(()=>{b.dataset.s='';b.innerHTML=h0},2500)});
  $$('[data-fav]').forEach(b=>b.onclick=()=>{const i=S.items.find(x=>x.id==b.dataset.fav);i.fav=!i.fav;save();render();toast(i.fav?'أضيف للمفضلة':'اتشال من المفضلة')});
@@ -311,7 +311,8 @@ function resetForm(){editId=null;pend=[];tok++;$('#atts').innerHTML='';$('#f-tit
 function openNew(t){resetForm();setType(t);go('add')}
 function openEdit(id){const i=S.items.find(x=>x.id===id);if(!i)return;resetForm();editId=id;backTo=i.vault?'vault':'home';setType(i.type||'note');$('#f-title').value=i.title||'';$('#f-body').value=i.body||'';fillGroups(i.cat||'');setLoc(i.vault);setFav(i.fav);setRem(i.rem||null);pend=(i.files||[]).map(f=>({...f}));renderAtts();$('#save').textContent='حفظ التعديلات';$('#cancel').style.display='block';go('add')}
 const _render=render;render=function(){_render();loadThumbs()};
-function go(s){
+function show(s){
+ if(s!=='add'&&(editId||pend.length))resetForm();
  $$('.screen').forEach(e=>e.classList.toggle('on',e.id==='s-'+s));
  if(s!=='vault'&&s!=='add')vaultOpen=false;
  $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s===(s==='vault'?'col':s)));
@@ -320,6 +321,20 @@ function go(s){
  $('nav .plus').textContent=s==='pick'?'×':'+';
  window.scrollTo(0,0);
 }
+let ST=[{s:'home'}],curEntry=ST[0];
+try{history.replaceState({st:ST},'')}catch(e){}
+function applyEntry(en){const pv=curEntry;curEntry=en;if(en.c!==undefined)cat=en.c;else if(pv&&pv.c!==undefined)cat='الكل';show(en.s);render()}
+function go(s){
+ const top=ST[ST.length-1],prev=ST[ST.length-2];
+ if(top.s===s&&top.c===undefined){show(s);return}
+ if(s==='home'){if(ST.length>1)history.go(-(ST.length-1));else show('home');return}
+ if(prev&&prev.s===s&&prev.c===undefined){history.back();return}
+ const tab=['fav','col','theme'];
+ if(tab.includes(top.s)&&tab.includes(s)){ST=[...ST.slice(0,-1),{s}];history.replaceState({st:ST},'');applyEntry({s});return}
+ ST=[...ST,{s}];history.pushState({st:ST},'');applyEntry({s})
+}
+function goGroup(g){const en={s:'home',c:g};ST=[...ST,en];history.pushState({st:ST},'');applyEntry(en)}
+window.addEventListener('popstate',e=>{ST=(e.state&&e.state.st)||[{s:'home'}];applyEntry(ST[ST.length-1])});
 $$('nav button').forEach(b=>b.onclick=()=>{const t=b.dataset.s;if(t==='add'){resetForm();go($('#s-pick').classList.contains('on')?'home':'pick')}else{if(editId||pend.length)resetForm();go(t)}});
 $('#cancel').onclick=()=>{const t=backTo;resetForm();go(t)};
 $('#picker').innerHTML=['note','link','mix','image','video','audio','file'].map(t=>{const h=TY[t].h;return `<button class="tile ${t==='note'?'big':''}" data-t="${t}" style="background:linear-gradient(135deg,hsla(${h},45%,32%,.55),hsla(${h},35%,14%,.55));border-color:hsla(${h},50%,50%,.35)"><span class="tc" style="background:hsl(${h},60%,68%);color:#1a1a1a">${svg(t)}</span>${TY[t].n}</button>`}).join('');
